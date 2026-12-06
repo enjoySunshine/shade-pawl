@@ -134,6 +134,9 @@
         "motorSpeed": { "type": "number" },
         "maxMotorForce": { "type": "number" },
 
+        "enablePawl": { "type": "boolean" },
+        "pawlAngle": { "type": "number" },
+
         "referenceAngle": { "type": "number" },
 
         "angularOffset": { "type": "number" },

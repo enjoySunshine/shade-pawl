@@ -3394,6 +3394,43 @@ interface RevoluteJointOpt extends JointOpt {
      * A flag to enable the joint motor.
      */
     enableMotor?: boolean;
+    /**
+     * A flag to enable the pawl: a one-way (ratchet) stop that lets the joint
+     * keep turning forward but never lets it turn back below the largest angle
+     * it has already reached. This is the "check" of a roller shade: the motor
+     * can wind it up, and reversing the motor cannot unwind it.
+     */
+    enablePawl?: boolean;
+    /**
+     * Alias for {@link RevoluteJointOpt.enablePawl}.
+     */
+    pawl?: boolean;
+    /**
+     * Alias for {@link RevoluteJointOpt.enablePawl}.
+     */
+    enableRatchet?: boolean;
+    /**
+     * Alias for {@link RevoluteJointOpt.enablePawl}.
+     */
+    ratchet?: boolean;
+    /**
+     * Alias for {@link RevoluteJointOpt.enablePawl}.
+     */
+    oneWay?: boolean;
+    /**
+     * The angle at which the pawl is first set, in radians. When omitted, the
+     * pawl starts at the joint angle the joint is created with (usually zero),
+     * so reversing from the start cannot move the joint at all.
+     */
+    pawlAngle?: number;
+    /**
+     * Alias for {@link RevoluteJointOpt.pawlAngle}.
+     */
+    ratchetAngle?: number;
+    /**
+     * Alias for {@link RevoluteJointOpt.pawlAngle}.
+     */
+    oneWayAngle?: number;
 }
 /**
  * Revolute joint definition. This requires defining an anchor point where the
@@ -3451,6 +3488,8 @@ declare class RevoluteJoint extends Joint {
     /** @internal */ m_motorSpeed: number;
     /** @internal */ m_enableLimit: boolean;
     /** @internal */ m_enableMotor: boolean;
+    /** @internal */ m_enablePawl: boolean;
+    /** @internal */ m_pawlAngle: number;
     /** @internal */ m_rA: Vec2;
     /** @internal */ m_rB: Vec2;
     /** @internal */ m_localCenterA: Vec2;
@@ -3462,6 +3501,8 @@ declare class RevoluteJoint extends Joint {
     /** @internal */ m_mass: Mat33;
     /** @internal */ m_motorMass: number;
     /** @internal */ m_limitState: number;
+    /** @internal */ m_effectiveLower: number;
+    /** @internal */ m_effectiveUpper: number;
     constructor(def: RevoluteJointDef);
     constructor(def: RevoluteJointOpt, bodyA: Body, bodyB: Body, anchor?: Vec2Value);
     /** @hidden */
@@ -3515,6 +3556,34 @@ declare class RevoluteJoint extends Joint {
      */
     setMaxMotorTorque(torque: number): void;
     getMaxMotorTorque(): number;
+    /**
+     * Is the pawl (one-way stop) enabled?
+     */
+    isPawlEnabled(): boolean;
+    /**
+     * Enable/disable the joint pawl. The pawl lets the joint keep turning in
+     * the positive direction but stops it from turning back below the largest
+     * joint angle it has reached, however hard the motor or a load pushes.
+     */
+    enablePawl(flag: boolean): void;
+    /**
+     * Get the angle the pawl is currently holding, in radians. This is the
+     * largest joint angle reached since the pawl was set.
+     */
+    getPawlAngle(): number;
+    /**
+     * Set the angle the pawl holds, in radians. The pawl lets the joint turn
+     * forward past it but never back below it.
+     */
+    setPawlAngle(angle: number): void;
+    /** Alias for {@link RevoluteJoint#isPawlEnabled}. */
+    isRatchetEnabled(): boolean;
+    /** Alias for {@link RevoluteJoint#enablePawl}. */
+    enableRatchet(flag: boolean): void;
+    /** Alias for {@link RevoluteJoint#getPawlAngle}. */
+    getRatchetAngle(): number;
+    /** Alias for {@link RevoluteJoint#setPawlAngle}. */
+    setRatchetAngle(angle: number): void;
     /**
      * Is the joint limit enabled?
      */

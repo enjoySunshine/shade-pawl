@@ -68,6 +68,43 @@ export interface RevoluteJointOpt extends JointOpt {
    * A flag to enable the joint motor.
    */
   enableMotor?: boolean;
+  /**
+   * A flag to enable the pawl: a one-way (ratchet) stop that lets the joint
+   * keep turning forward but never lets it turn back below the largest angle
+   * it has already reached. This is the "check" of a roller shade: the motor
+   * can wind it up, and reversing the motor cannot unwind it.
+   */
+  enablePawl?: boolean;
+  /**
+   * Alias for {@link RevoluteJointOpt.enablePawl}.
+   */
+  pawl?: boolean;
+  /**
+   * Alias for {@link RevoluteJointOpt.enablePawl}.
+   */
+  enableRatchet?: boolean;
+  /**
+   * Alias for {@link RevoluteJointOpt.enablePawl}.
+   */
+  ratchet?: boolean;
+  /**
+   * Alias for {@link RevoluteJointOpt.enablePawl}.
+   */
+  oneWay?: boolean;
+  /**
+   * The angle at which the pawl is first set, in radians. When omitted, the
+   * pawl starts at the joint angle the joint is created with (usually zero),
+   * so reversing from the start cannot move the joint at all.
+   */
+  pawlAngle?: number;
+  /**
+   * Alias for {@link RevoluteJointOpt.pawlAngle}.
+   */
+  ratchetAngle?: number;
+  /**
+   * Alias for {@link RevoluteJointOpt.pawlAngle}.
+   */
+  oneWayAngle?: number;
 }
 
 /**
@@ -107,7 +144,48 @@ export interface RevoluteJointDef extends JointDef, RevoluteJointOpt {
   motorSpeed: 0.0,
   enableLimit: false,
   enableMotor: false,
+  enablePawl: false,
+  pawlAngle: NaN,
 };
+
+/**
+ * Read the pawl on/off flag from any of its accepted spellings.
+ * @internal
+ */
+function readPawlFlag(def: RevoluteJointOpt): boolean {
+  if (typeof def.enablePawl === "boolean") return def.enablePawl;
+  if (typeof def.pawl === "boolean") return def.pawl;
+  if (typeof def.enableRatchet === "boolean") return def.enableRatchet;
+  if (typeof def.ratchet === "boolean") return def.ratchet;
+  if (typeof def.oneWay === "boolean") return def.oneWay;
+  return DEFAULTS.enablePawl;
+}
+
+/**
+ * Whether the pawl on/off flag was given at all, in any of its spellings.
+ * @internal
+ */
+function hasPawlFlag(def: RevoluteJointOpt): boolean {
+  return (
+    typeof def.enablePawl === "boolean" ||
+    typeof def.pawl === "boolean" ||
+    typeof def.enableRatchet === "boolean" ||
+    typeof def.ratchet === "boolean" ||
+    typeof def.oneWay === "boolean"
+  );
+}
+
+/**
+ * Read the angle at which the pawl is set, in radians, from any of its
+ * accepted spellings. Returns NaN when none is given.
+ * @internal
+ */
+function readPawlStart(def: RevoluteJointOpt): number {
+  if (Number.isFinite(def.pawlAngle)) return def.pawlAngle;
+  if (Number.isFinite(def.ratchetAngle)) return def.ratchetAngle;
+  if (Number.isFinite(def.oneWayAngle)) return def.oneWayAngle;
+  return DEFAULTS.pawlAngle;
+}
 
 declare module "./RevoluteJoint" {
   /** @hidden @deprecated Use new keyword. */
@@ -142,6 +220,8 @@ export class RevoluteJoint extends Joint {
   /** @internal */ m_motorSpeed: number;
   /** @internal */ m_enableLimit: boolean;
   /** @internal */ m_enableMotor: boolean;
+  /** @internal */ m_enablePawl: boolean;
+  /** @internal */ m_pawlAngle: number;
 
   // Solver temp
   /** @internal */ m_rA: Vec2;
@@ -157,6 +237,8 @@ export class RevoluteJoint extends Joint {
   // effective mass for motor/limit angular constraint.
   /** @internal */ m_motorMass: number;
   /** @internal */ m_limitState: number;
+  /** @internal */ m_effectiveLower: number;
+  /** @internal */ m_effectiveUpper: number;
 
   constructor(def: RevoluteJointDef);
   constructor(def: RevoluteJointOpt, bodyA: Body, bodyB: Body, anchor?: Vec2Value);
@@ -208,6 +290,12 @@ export class RevoluteJoint extends Joint {
     this.m_enableLimit = def.enableLimit ?? DEFAULTS.enableLimit;
     this.m_enableMotor = def.enableMotor ?? DEFAULTS.enableMotor;
 
+    this.m_enablePawl = readPawlFlag(def);
+    const pawlStart = readPawlStart(def);
+    this.m_pawlAngle = Number.isFinite(pawlStart) ? pawlStart : bodyB.getAngle() - bodyA.getAngle() - this.m_referenceAngle;
+    this.m_effectiveLower = -Infinity;
+    this.m_effectiveUpper = Infinity;
+
     // Point-to-point constraint
     // C = p2 - p1
     // Cdot = v2 - v1
@@ -236,6 +324,8 @@ export class RevoluteJoint extends Joint {
       motorSpeed: this.m_motorSpeed,
       enableLimit: this.m_enableLimit,
       enableMotor: this.m_enableMotor,
+      enablePawl: this.m_enablePawl,
+      pawlAngle: this.m_pawlAngle,
 
       localAnchorA: this.m_localAnchorA,
       localAnchorB: this.m_localAnchorB,
@@ -284,6 +374,13 @@ export class RevoluteJoint extends Joint {
     }
     if (def.enableMotor !== undefined) {
       this.m_enableMotor = def.enableMotor;
+    }
+    if (hasPawlFlag(def)) {
+      this.m_enablePawl = readPawlFlag(def);
+    }
+    const pawlStart = readPawlStart(def);
+    if (Number.isFinite(pawlStart)) {
+      this.m_pawlAngle = pawlStart;
     }
   }
 
@@ -379,6 +476,64 @@ export class RevoluteJoint extends Joint {
 
   getMaxMotorTorque(): number {
     return this.m_maxMotorTorque;
+  }
+
+  /**
+   * Is the pawl (one-way stop) enabled?
+   */
+  isPawlEnabled(): boolean {
+    return this.m_enablePawl;
+  }
+
+  /**
+   * Enable/disable the joint pawl. The pawl lets the joint keep turning in
+   * the positive direction but stops it from turning back below the largest
+   * joint angle it has reached, however hard the motor or a load pushes.
+   */
+  enablePawl(flag: boolean): void {
+    if (flag == this.m_enablePawl) return;
+    this.m_bodyA.setAwake(true);
+    this.m_bodyB.setAwake(true);
+    this.m_enablePawl = flag;
+  }
+
+  /**
+   * Get the angle the pawl is currently holding, in radians. This is the
+   * largest joint angle reached since the pawl was set.
+   */
+  getPawlAngle(): number {
+    return this.m_pawlAngle;
+  }
+
+  /**
+   * Set the angle the pawl holds, in radians. The pawl lets the joint turn
+   * forward past it but never back below it.
+   */
+  setPawlAngle(angle: number): void {
+    if (angle == this.m_pawlAngle) return;
+    this.m_bodyA.setAwake(true);
+    this.m_bodyB.setAwake(true);
+    this.m_pawlAngle = angle;
+  }
+
+  /** Alias for {@link RevoluteJoint#isPawlEnabled}. */
+  isRatchetEnabled(): boolean {
+    return this.isPawlEnabled();
+  }
+
+  /** Alias for {@link RevoluteJoint#enablePawl}. */
+  enableRatchet(flag: boolean): void {
+    this.enablePawl(flag);
+  }
+
+  /** Alias for {@link RevoluteJoint#getPawlAngle}. */
+  getRatchetAngle(): number {
+    return this.getPawlAngle();
+  }
+
+  /** Alias for {@link RevoluteJoint#setPawlAngle}. */
+  setRatchetAngle(angle: number): void {
+    this.setPawlAngle(angle);
   }
 
   /**
@@ -515,17 +670,43 @@ export class RevoluteJoint extends Joint {
       this.m_motorImpulse = 0.0;
     }
 
-    if (this.m_enableLimit && fixedRotation == false) {
+    if (this.m_enablePawl && fixedRotation == false) {
+      // The pawl is a one-way stop: it records the largest joint angle reached
+      // and holds it as a floor. The joint may turn forward past the floor,
+      // but any turn back is caught by it. The lower limit solver is already
+      // one-way (it releases a past-the-limit impulse rather than pulling), so
+      // the pawl is a lower limit that follows the angle instead of a fixed
+      // lower angle.
+      const jointAngle = aB - aA - this.m_referenceAngle;
+      if (jointAngle > this.m_pawlAngle) {
+        this.m_pawlAngle = jointAngle;
+        this.m_impulse.z = 0.0;
+      }
+    }
+
+    // The angles the limit solver works with, including the pawl floor.
+    if (this.m_enableLimit || this.m_enablePawl) {
+      this.m_effectiveLower = this.m_enableLimit ? this.m_lowerAngle : -Infinity;
+      if (this.m_enablePawl) {
+        this.m_effectiveLower = Math.max(this.m_effectiveLower, this.m_pawlAngle);
+      }
+      this.m_effectiveUpper = this.m_enableLimit ? this.m_upperAngle : Infinity;
+    } else {
+      this.m_effectiveLower = -Infinity;
+      this.m_effectiveUpper = Infinity;
+    }
+
+    if (!fixedRotation && (this.m_enableLimit || this.m_enablePawl)) {
       const jointAngle = aB - aA - this.m_referenceAngle;
 
-      if (math_abs(this.m_upperAngle - this.m_lowerAngle) < 2.0 * Settings.angularSlop) {
+      if (math_abs(this.m_effectiveUpper - this.m_effectiveLower) < 2.0 * Settings.angularSlop) {
         this.m_limitState = LimitState.equalLimits;
-      } else if (jointAngle <= this.m_lowerAngle) {
+      } else if (jointAngle <= this.m_effectiveLower) {
         if (this.m_limitState != LimitState.atLowerLimit) {
           this.m_impulse.z = 0.0;
         }
         this.m_limitState = LimitState.atLowerLimit;
-      } else if (jointAngle >= this.m_upperAngle) {
+      } else if (jointAngle >= this.m_effectiveUpper) {
         if (this.m_limitState != LimitState.atUpperLimit) {
           this.m_impulse.z = 0.0;
         }
@@ -587,8 +768,9 @@ export class RevoluteJoint extends Joint {
       wB += iB * impulse;
     }
 
-    // Solve limit constraint.
-    if (this.m_enableLimit && this.m_limitState != LimitState.inactiveLimit && fixedRotation == false) {
+    // Solve limit constraint. The pawl, when enabled, is folded into this as
+    // the lower bound, which is why it is allowed to act here too.
+    if ((this.m_enableLimit || this.m_enablePawl) && this.m_limitState != LimitState.inactiveLimit && fixedRotation == false) {
       const Cdot1 = Vec2.zero();
       Cdot1.addCombine(1, vB, 1, Vec2.crossNumVec2(wB, this.m_rB));
       Cdot1.subCombine(1, vA, 1, Vec2.crossNumVec2(wA, this.m_rA));
@@ -678,25 +860,26 @@ export class RevoluteJoint extends Joint {
 
     const fixedRotation = this.m_invIA + this.m_invIB == 0.0;
 
-    // Solve angular limit constraint.
-    if (this.m_enableLimit && this.m_limitState != LimitState.inactiveLimit && fixedRotation == false) {
+    // Solve angular limit constraint. The pawl, when enabled, is folded into
+    // this as the lower bound.
+    if ((this.m_enableLimit || this.m_enablePawl) && this.m_limitState != LimitState.inactiveLimit && fixedRotation == false) {
       const angle = aB - aA - this.m_referenceAngle;
       let limitImpulse = 0.0;
 
       if (this.m_limitState == LimitState.equalLimits) {
         // Prevent large angular corrections
-        const C = clamp(angle - this.m_lowerAngle, -Settings.maxAngularCorrection, Settings.maxAngularCorrection);
+        const C = clamp(angle - this.m_effectiveLower, -Settings.maxAngularCorrection, Settings.maxAngularCorrection);
         limitImpulse = -this.m_motorMass * C;
         angularError = math_abs(C);
       } else if (this.m_limitState == LimitState.atLowerLimit) {
-        let C = angle - this.m_lowerAngle;
+        let C = angle - this.m_effectiveLower;
         angularError = -C;
 
         // Prevent large angular corrections and allow some slop.
         C = clamp(C + Settings.angularSlop, -Settings.maxAngularCorrection, 0.0);
         limitImpulse = -this.m_motorMass * C;
       } else if (this.m_limitState == LimitState.atUpperLimit) {
-        let C = angle - this.m_upperAngle;
+        let C = angle - this.m_effectiveUpper;
         angularError = C;
 
         // Prevent large angular corrections and allow some slop.

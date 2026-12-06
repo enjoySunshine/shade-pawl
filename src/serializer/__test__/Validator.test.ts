@@ -6,6 +6,7 @@ import { Vec2 } from "../../common/Vec2";
 import { CircleShape } from "../../collision/shape/CircleShape";
 import { BoxShape } from "../../collision/shape/BoxShape";
 import { DistanceJoint } from "../../dynamics/joint/DistanceJoint";
+import { RevoluteJoint } from "../../dynamics/joint/RevoluteJoint";
 import { World } from "../../dynamics/World";
 
 import { Serializer } from "..";
@@ -47,6 +48,33 @@ describe("Serializer", function () {
     var json = Serializer.toJson(world);
 
     // console.log(JSON.stringify(json, null, " "));
+
+    var valid = validate(json);
+    console.log(valid || validate.errors);
+    expect(valid).be.true;
+  });
+
+  it("accepts a work order with a pawl (止回)", function () {
+    var world = new World({ gravity: new Vec2(0, 0) });
+
+    var axle = world.createBody({ position: new Vec2(0, 0) });
+    var rod = world.createBody({ type: "dynamic", position: new Vec2(1, 0) });
+    rod.createFixture(new BoxShape(1, 0.1, new Vec2(-1, 0)), { density: 1 });
+
+    world.createJoint(
+      new RevoluteJoint({
+        bodyA: axle,
+        bodyB: rod,
+        localAnchorA: new Vec2(0, 0),
+        localAnchorB: new Vec2(-1, 0),
+        enableMotor: true,
+        motorSpeed: 2,
+        maxMotorTorque: 8,
+        enablePawl: true,
+      }),
+    );
+
+    var json = Serializer.toJson(world);
 
     var valid = validate(json);
     console.log(valid || validate.errors);

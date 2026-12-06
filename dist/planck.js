@@ -134,7 +134,7 @@
   math.mod = mod;
   math.clamp = clamp;
   math.random = random;
-  var math_abs$9 = Math.abs;
+  var math_abs$a = Math.abs;
   var math_sqrt$5 = Math.sqrt;
   var math_max$8 = Math.max;
   var math_min$8 = Math.min;
@@ -418,7 +418,7 @@
         return Vec22.neo(-v3.x, -v3.y);
       };
       Vec22.abs = function(v3) {
-        return Vec22.neo(math_abs$9(v3.x), math_abs$9(v3.y));
+        return Vec22.neo(math_abs$a(v3.x), math_abs$a(v3.y));
       };
       Vec22.mid = function(v3, w) {
         return Vec22.neo((v3.x + w.x) * 0.5, (v3.y + w.y) * 0.5);
@@ -958,7 +958,7 @@
       return Pool2;
     })()
   );
-  var math_abs$8 = Math.abs;
+  var math_abs$9 = Math.abs;
   var math_max$6 = Math.max;
   var TreeNode = (
     /** @class */
@@ -1337,7 +1337,7 @@
           if (node.height <= 1) {
             continue;
           }
-          var balance = math_abs$8(node.child2.height - node.child1.height);
+          var balance = math_abs$9(node.child2.height - node.child1.height);
           maxBalance = math_max$6(maxBalance, balance);
         }
         this.iteratorPool.release(it);
@@ -1451,7 +1451,7 @@
           }
           var c2 = node.aabb.getCenter();
           var h = node.aabb.getExtents();
-          var separation = math_abs$8(Vec2.dot(v3, Vec2.sub(p1, c2))) - Vec2.dot(abs_v, h);
+          var separation = math_abs$9(Vec2.dot(v3, Vec2.sub(p1, c2))) - Vec2.dot(abs_v, h);
           if (separation > 0) {
             continue;
           }
@@ -3250,7 +3250,7 @@
         plusScaleVec2(output2.pointA, rA2, normal$4);
         minusScaleVec2(output2.pointB, rB2, normal$4);
       } else {
-        var p = subVec2(temp$5, output2.pointA, output2.pointB);
+        var p = combine2Vec2(temp$5, 0.5, output2.pointA, 0.5, output2.pointB);
         copyVec2(output2.pointA, p);
         copyVec2(output2.pointB, p);
         output2.distance = 0;
@@ -3754,7 +3754,7 @@
     output2.iterations = iter;
     return true;
   };
-  var math_abs$7 = Math.abs;
+  var math_abs$8 = Math.abs;
   var math_max$3 = Math.max;
   var TOIInput = (
     /** @class */
@@ -3902,7 +3902,7 @@
           ++rootIterCount;
           ++stats.toiRootIters;
           var s3 = separationFunction.evaluate(t);
-          if (math_abs$7(s3 - target) < tolerance) {
+          if (math_abs$8(s3 - target) < tolerance) {
             t2 = t;
             break;
           }
@@ -4089,7 +4089,7 @@
   var separationFunction = new SeparationFunction();
   TimeOfImpact.Input = TOIInput;
   TimeOfImpact.Output = TOIOutput;
-  var math_abs$6 = Math.abs;
+  var math_abs$7 = Math.abs;
   var math_sqrt$3 = Math.sqrt;
   var math_min$5 = Math.min;
   var TimeStep = (
@@ -4342,7 +4342,7 @@
           }
           var rotation2 = h * w;
           if (rotation2 * rotation2 > SettingsInternal.maxRotationSquared) {
-            var ratio = SettingsInternal.maxRotation / math_abs$6(rotation2);
+            var ratio = SettingsInternal.maxRotation / math_abs$7(rotation2);
             w *= ratio;
           }
           plusScaleVec2(c, h, v);
@@ -4633,7 +4633,7 @@
           }
           var rotation2 = h * w;
           if (rotation2 * rotation2 > SettingsInternal.maxRotationSquared) {
-            var ratio = SettingsInternal.maxRotation / math_abs$6(rotation2);
+            var ratio = SettingsInternal.maxRotation / math_abs$7(rotation2);
             w *= ratio;
           }
           plusScaleVec2(c, h, v);
@@ -6993,6 +6993,7 @@
   );
   var math_max$1 = Math.max;
   var math_min$3 = Math.min;
+  var math_abs$6 = Math.abs;
   var temp$1 = vec2(0, 0);
   var e$1 = vec2(0, 0);
   var e1$1 = vec2(0, 0);
@@ -7110,10 +7111,11 @@
             var r = Vec2.sub(ps[ie2], ps[hull[m]]);
             var v3 = Vec2.sub(ps[j], ps[hull[m]]);
             var c2 = Vec2.crossVec2Vec2(r, v3);
-            if (c2 < 0) {
+            var tolerance = EPSILON * r.length() * v3.length();
+            if (c2 < -tolerance) {
               ie2 = j;
             }
-            if (c2 === 0 && v3.lengthSquared() > r.lengthSquared()) {
+            if (math_abs$6(c2) <= tolerance && v3.lengthSquared() > r.lengthSquared()) {
               ie2 = j;
             }
           }
@@ -7976,8 +7978,35 @@
     maxMotorTorque: 0,
     motorSpeed: 0,
     enableLimit: false,
-    enableMotor: false
+    enableMotor: false,
+    enablePawl: false,
+    pawlAngle: NaN
   };
+  function readPawlFlag(def) {
+    if (typeof def.enablePawl === "boolean")
+      return def.enablePawl;
+    if (typeof def.pawl === "boolean")
+      return def.pawl;
+    if (typeof def.enableRatchet === "boolean")
+      return def.enableRatchet;
+    if (typeof def.ratchet === "boolean")
+      return def.ratchet;
+    if (typeof def.oneWay === "boolean")
+      return def.oneWay;
+    return DEFAULTS$8.enablePawl;
+  }
+  function hasPawlFlag(def) {
+    return typeof def.enablePawl === "boolean" || typeof def.pawl === "boolean" || typeof def.enableRatchet === "boolean" || typeof def.ratchet === "boolean" || typeof def.oneWay === "boolean";
+  }
+  function readPawlStart(def) {
+    if (Number.isFinite(def.pawlAngle))
+      return def.pawlAngle;
+    if (Number.isFinite(def.ratchetAngle))
+      return def.ratchetAngle;
+    if (Number.isFinite(def.oneWayAngle))
+      return def.oneWayAngle;
+    return DEFAULTS$8.pawlAngle;
+  }
   var RevoluteJoint = (
     /** @class */
     (function(_super) {
@@ -8022,6 +8051,11 @@
         _this.m_motorSpeed = (_d = def.motorSpeed) !== null && _d !== void 0 ? _d : DEFAULTS$8.motorSpeed;
         _this.m_enableLimit = (_e = def.enableLimit) !== null && _e !== void 0 ? _e : DEFAULTS$8.enableLimit;
         _this.m_enableMotor = (_f = def.enableMotor) !== null && _f !== void 0 ? _f : DEFAULTS$8.enableMotor;
+        _this.m_enablePawl = readPawlFlag(def);
+        var pawlStart = readPawlStart(def);
+        _this.m_pawlAngle = Number.isFinite(pawlStart) ? pawlStart : bodyB.getAngle() - bodyA.getAngle() - _this.m_referenceAngle;
+        _this.m_effectiveLower = -Infinity;
+        _this.m_effectiveUpper = Infinity;
         return _this;
       }
       RevoluteJoint2.prototype._serialize = function() {
@@ -8036,6 +8070,8 @@
           motorSpeed: this.m_motorSpeed,
           enableLimit: this.m_enableLimit,
           enableMotor: this.m_enableMotor,
+          enablePawl: this.m_enablePawl,
+          pawlAngle: this.m_pawlAngle,
           localAnchorA: this.m_localAnchorA,
           localAnchorB: this.m_localAnchorB,
           referenceAngle: this.m_referenceAngle
@@ -8079,6 +8115,13 @@
         }
         if (def.enableMotor !== void 0) {
           this.m_enableMotor = def.enableMotor;
+        }
+        if (hasPawlFlag(def)) {
+          this.m_enablePawl = readPawlFlag(def);
+        }
+        var pawlStart = readPawlStart(def);
+        if (Number.isFinite(pawlStart)) {
+          this.m_pawlAngle = pawlStart;
         }
       };
       RevoluteJoint2.prototype.getLocalAnchorA = function() {
@@ -8132,6 +8175,38 @@
       };
       RevoluteJoint2.prototype.getMaxMotorTorque = function() {
         return this.m_maxMotorTorque;
+      };
+      RevoluteJoint2.prototype.isPawlEnabled = function() {
+        return this.m_enablePawl;
+      };
+      RevoluteJoint2.prototype.enablePawl = function(flag) {
+        if (flag == this.m_enablePawl)
+          return;
+        this.m_bodyA.setAwake(true);
+        this.m_bodyB.setAwake(true);
+        this.m_enablePawl = flag;
+      };
+      RevoluteJoint2.prototype.getPawlAngle = function() {
+        return this.m_pawlAngle;
+      };
+      RevoluteJoint2.prototype.setPawlAngle = function(angle) {
+        if (angle == this.m_pawlAngle)
+          return;
+        this.m_bodyA.setAwake(true);
+        this.m_bodyB.setAwake(true);
+        this.m_pawlAngle = angle;
+      };
+      RevoluteJoint2.prototype.isRatchetEnabled = function() {
+        return this.isPawlEnabled();
+      };
+      RevoluteJoint2.prototype.enableRatchet = function(flag) {
+        this.enablePawl(flag);
+      };
+      RevoluteJoint2.prototype.getRatchetAngle = function() {
+        return this.getPawlAngle();
+      };
+      RevoluteJoint2.prototype.setRatchetAngle = function(angle) {
+        this.setPawlAngle(angle);
       };
       RevoluteJoint2.prototype.isLimitEnabled = function() {
         return this.m_enableLimit;
@@ -8209,16 +8284,33 @@
         if (this.m_enableMotor == false || fixedRotation) {
           this.m_motorImpulse = 0;
         }
-        if (this.m_enableLimit && fixedRotation == false) {
+        if (this.m_enablePawl && fixedRotation == false) {
           var jointAngle = aB - aA - this.m_referenceAngle;
-          if (math_abs$4(this.m_upperAngle - this.m_lowerAngle) < 2 * SettingsInternal.angularSlop) {
+          if (jointAngle > this.m_pawlAngle) {
+            this.m_pawlAngle = jointAngle;
+            this.m_impulse.z = 0;
+          }
+        }
+        if (this.m_enableLimit || this.m_enablePawl) {
+          this.m_effectiveLower = this.m_enableLimit ? this.m_lowerAngle : -Infinity;
+          if (this.m_enablePawl) {
+            this.m_effectiveLower = Math.max(this.m_effectiveLower, this.m_pawlAngle);
+          }
+          this.m_effectiveUpper = this.m_enableLimit ? this.m_upperAngle : Infinity;
+        } else {
+          this.m_effectiveLower = -Infinity;
+          this.m_effectiveUpper = Infinity;
+        }
+        if (!fixedRotation && (this.m_enableLimit || this.m_enablePawl)) {
+          var jointAngle = aB - aA - this.m_referenceAngle;
+          if (math_abs$4(this.m_effectiveUpper - this.m_effectiveLower) < 2 * SettingsInternal.angularSlop) {
             this.m_limitState = LimitState$2.equalLimits;
-          } else if (jointAngle <= this.m_lowerAngle) {
+          } else if (jointAngle <= this.m_effectiveLower) {
             if (this.m_limitState != LimitState$2.atLowerLimit) {
               this.m_impulse.z = 0;
             }
             this.m_limitState = LimitState$2.atLowerLimit;
-          } else if (jointAngle >= this.m_upperAngle) {
+          } else if (jointAngle >= this.m_effectiveUpper) {
             if (this.m_limitState != LimitState$2.atUpperLimit) {
               this.m_impulse.z = 0;
             }
@@ -8267,7 +8359,7 @@
           wA -= iA * impulse;
           wB += iB * impulse;
         }
-        if (this.m_enableLimit && this.m_limitState != LimitState$2.inactiveLimit && fixedRotation == false) {
+        if ((this.m_enableLimit || this.m_enablePawl) && this.m_limitState != LimitState$2.inactiveLimit && fixedRotation == false) {
           var Cdot1 = Vec2.zero();
           Cdot1.addCombine(1, vB2, 1, Vec2.crossNumVec2(wB, this.m_rB));
           Cdot1.subCombine(1, vA2, 1, Vec2.crossNumVec2(wA, this.m_rA));
@@ -8337,20 +8429,20 @@
         var angularError = 0;
         var positionError = 0;
         var fixedRotation = this.m_invIA + this.m_invIB == 0;
-        if (this.m_enableLimit && this.m_limitState != LimitState$2.inactiveLimit && fixedRotation == false) {
+        if ((this.m_enableLimit || this.m_enablePawl) && this.m_limitState != LimitState$2.inactiveLimit && fixedRotation == false) {
           var angle = aB - aA - this.m_referenceAngle;
           var limitImpulse = 0;
           if (this.m_limitState == LimitState$2.equalLimits) {
-            var C = clamp(angle - this.m_lowerAngle, -SettingsInternal.maxAngularCorrection, SettingsInternal.maxAngularCorrection);
+            var C = clamp(angle - this.m_effectiveLower, -SettingsInternal.maxAngularCorrection, SettingsInternal.maxAngularCorrection);
             limitImpulse = -this.m_motorMass * C;
             angularError = math_abs$4(C);
           } else if (this.m_limitState == LimitState$2.atLowerLimit) {
-            var C = angle - this.m_lowerAngle;
+            var C = angle - this.m_effectiveLower;
             angularError = -C;
             C = clamp(C + SettingsInternal.angularSlop, -SettingsInternal.maxAngularCorrection, 0);
             limitImpulse = -this.m_motorMass * C;
           } else if (this.m_limitState == LimitState$2.atUpperLimit) {
-            var C = angle - this.m_upperAngle;
+            var C = angle - this.m_effectiveUpper;
             angularError = C;
             C = clamp(C - SettingsInternal.angularSlop, 0, SettingsInternal.maxAngularCorrection);
             limitImpulse = -this.m_motorMass * C;

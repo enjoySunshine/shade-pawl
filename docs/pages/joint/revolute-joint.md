@@ -104,3 +104,34 @@ myJoint.setMotorSpeed(-gain * angleError);
 
 Generally your gain parameter should not be too large. Otherwise your
 joint may become unstable.
+
+### Pawl (one-way stop)
+A roller shade or a ratchet only turns one way: the motor can wind it
+up, but reversing the motor must not unwind it. Enable the pawl for that.
+
+```js
+new RevoluteJoint({
+  enableMotor: true,
+  motorSpeed: 2,
+  maxMotorTorque: 8,
+  enablePawl: true,
+}, axle, rod, anchor);
+```
+
+The pawl records the largest joint angle reached and holds it. The joint
+keeps turning forward past that angle, but any turn back (from the motor
+or from a load) stops exactly on it, and a later forward run can climb to
+a new angle that is held in turn. Reversing before the joint has moved at
+all leaves it at its starting angle.
+
+```js
+revoluteJoint.isPawlEnabled(); // boolean
+revoluteJoint.enablePawl(flag /*boolean*/);
+revoluteJoint.getPawlAngle(); // the angle currently held, in radians
+revoluteJoint.setPawlAngle(angle /*number*/); // move the held angle
+```
+
+`pawl`, `enableRatchet`, `ratchet` and `oneWay` are accepted spellings of
+`enablePawl` in the joint definition, and `ratchetAngle` / `oneWayAngle`
+of `pawlAngle`. The pawl is saved and restored with the world, and
+`enablePawl` and `pawlAngle` are accepted by the archive schema.
